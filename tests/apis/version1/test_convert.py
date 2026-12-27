@@ -327,6 +327,33 @@ def test_convert_rruff_to_abbreviated_json_raman_auc(
 # SSM JSON -> SciData JSON-LD
 
 
+@pytest.mark.parametrize(
+    "sample", ["raman_auc", "raman_soddyite", "nmr_limonene"]
+)
+def test_convert_abbreviated_json_to_jsonld_system(sample, request):
+    """Check system facets independently of dataseries parsing."""
+    source = request.getfixturevalue(f"{sample}_ssm_json_file")
+    target = request.getfixturevalue(f"{sample}_scidata_jsonld_file")
+    files = {FILE_ARG: (source.name, source.read_bytes())}
+    response = client.post("/convert/jsonld", files=files)
+    assert response.status_code == 200
+    system = response.json()["@graph"]["scidata"]["system"]
+    expected = json.loads(target.read_bytes())["@graph"]["scidata"]["system"]
+
+    assert system["@id"] == expected["@id"]
+    assert system["@type"] == expected["@type"]
+    # Abbreviated JSON retains the category but drops facet numbering.
+    counts: dict[str, int] = {}
+    expected_facets = {}
+    for facet in expected["facets"]:
+        category = facet["@id"].split("/")[0]
+        counts[category] = counts.get(category, 0) + 1
+        uid = f"{category}/{counts[category]}/"
+        expected_facets[uid] = {**facet, "@id": uid}
+    assert len(system["facets"]) == len(expected_facets)
+    assert {f["@id"]: f for f in system["facets"]} == expected_facets
+
+
 @pytest.mark.skip("Failing in SciDataLib dataseries parsing...")
 def test_convert_abbreviated_json_to_jsonld_raman_soddyite(
     raman_soddyite_ssm_json_file: pathlib.Path,

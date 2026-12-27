@@ -244,12 +244,31 @@ def ssm_json_to_scidata(ssm_json: dict) -> SciData:
     system = ssm_json.get("scidata").get("system", None)
 
     if system:
-        if "facets" in system:
-            facets = system.get("facets")
-            for facet in facets:
-                aspect["@id"] = ""
-                aspect["@type"] = "facet/"
-            sd.aspects(aspects)
+        # Abbreviated JSON groups facets by ID prefix. Some prefixes
+        # differ from the SciData type in the Raman JSON-LD files.
+        facet_types = {
+            "functionalgroup": "sdo:molsystem",
+            "structuretype": "sdo:value",
+            "crystalsystem": "sdo:value",
+            "coordinationchemistry": "sdo:value",
+        }
+        facets = []
+        for category, values in system.items():
+            if category == "facets":
+                facets.extend(values)
+                continue
+            entries = values if isinstance(values, list) else [values]
+            for index, value in enumerate(entries, start=1):
+                if isinstance(value, dict):
+                    facets.append({
+                        "@id": f"{category}/{index}/",
+                        "@type": facet_types.get(category, f"sdo:{category}"),
+                        **value,
+                    })
+        if facets:
+            # sd.facets() regenerates nested IDs, including constituents
+            # already referenced in the abbreviated document.
+            sd.meta["@graph"]["scidata"]["system"]["facets"] = facets
 
     #   dataset
     # TODO: need to fix that we use 'dataseries' instead of 'dataset'
